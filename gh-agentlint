@@ -53,7 +53,7 @@ if [[ "$1" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
   fi
   echo "$slug/AGENTS.md (fetched; the repo tree is not checked)"
   rc=0
-  python3 "$CHECKER" "$tmpdir/AGENTS.md" "${@:2}" || rc=$?
+  python3 "$CHECKER" "$tmpdir/AGENTS.md" "${@:2}" | sed "s|$tmpdir/AGENTS.md|$slug/AGENTS.md|" || rc=$?
   exit "$rc"
 fi
 
