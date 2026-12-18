@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# gh agentlint: score an AGENTS.md and say whether a coding agent can act on it.
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage:
+  gh agentlint                 score ./AGENTS.md and check its commands and paths against this repo
+  gh agentlint OWNER/REPO      fetch and score OWNER/REPO's root AGENTS.md
+  gh agentlint FILE            score a specific AGENTS.md file
+  gh agentlint FILE --repo DIR score FILE and check its commands and paths against DIR
+
+Options:
+  --min N      exit non-zero below N (default 70)
+  --quiet      hide the fix lines under failed checks
+  --version    print the version
+  --help       show this text
+EOF
+}
+
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "gh agentlint needs python3 (3.9 or newer) on PATH; nothing else to install." >&2
+  exit 127
+fi
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CHECKER="$SELF_DIR/check_agents.py"
+
+case "${1:-}" in
+  -h|--help|help) usage; exit 0 ;;
+  --version) printf 'gh-agentlint 1.0.0 (linter %s)\n' "$(sed -n 's/^PACK_VERSION = "\(.*\)"/\1/p' "$CHECKER")"; exit 0 ;;
+esac
+
+if [ $# -eq 0 ]; then
+  if [ ! -f AGENTS.md ]; then
+    echo "gh agentlint: no AGENTS.md in this directory." >&2
+    echo "Score another repository with: gh agentlint OWNER/REPO" >&2
+    exit 1
+  fi
+  exec python3 "$CHECKER" AGENTS.md --repo .
+fi
+
+if [[ "$1" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+  slug="$1"
+  if ! command -v gh >/dev/null 2>&1; then
+    echo "gh agentlint: fetching a remote repository needs the gh CLI on PATH." >&2
+    exit 127
+  fi
+  tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/agentlint.XXXXXX")"
+  trap 'rm -rf "$tmpdir"' EXIT
+  if ! gh api "repos/$slug/contents/AGENTS.md" -H "Accept: application/vnd.github.raw" > "$tmpdir/AGENTS.md" 2>/dev/null; then
+    echo "gh agentlint: $slug has no AGENTS.md at its root, or the repository is not readable." >&2
+    exit 1
+  fi
+  echo "$slug/AGENTS.md (fetched; the repo tree is not checked)"
+  rc=0
+  python3 "$CHECKER" "$tmpdir/AGENTS.md" "${@:2}" || rc=$?
+  exit "$rc"
+fi
+
+exec python3 "$CHECKER" "$@"

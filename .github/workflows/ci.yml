@@ -1,0 +1,27 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Syntax checks
+        run: |
+          bash -n gh-agentlint
+          python3 -m py_compile check_agents.py
+      - name: Test the extension on this repository
+        run: |
+          mkdir -p "$HOME/.local/share/gh/extensions"
+          cp -r . "$HOME/.local/share/gh/extensions/gh-agentlint"
+          printf '# Sample\n\nScope: whole repository.\n\n## Project\nA demo service in Python.\n\n## Commands\n```bash\npython3 -m pytest -q\nruff check .\n```\n\n## Testing\nRun pytest before every change.\n\n## Boundaries\n- Never edit generated files.\n- Do not commit secrets.\n\n## Done means\n1. Tests pass.\n' > /tmp/AGENTS.md
+          gh agentlint /tmp/AGENTS.md --min 0 | head -20
